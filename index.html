@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Het 3x3 Paardensprong Raadsel</title>
+    <style>
+        body { font-family: -apple-system, system-ui, sans-serif; max-width: 600px; margin: 2rem auto; padding: 0 1rem; background: #f4f4f9; }
+        h1 { color: #333; text-align: center; }
+        .card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        
+        /* Updated Input Styling */
+        input { 
+            width: 100%; padding: 12px; font-size: 18px; 
+            border: 2px solid #ddd; border-radius: 8px; box-sizing: border-box; 
+            text-transform: uppercase; letter-spacing: 2px; text-align: center; 
+        }
+        
+        button { width: 100%; margin-top: 1rem; padding: 12px; background: #007bff; color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #0056b3; }
+        
+        #results { margin-top: 1.5rem; text-align: center; font-size: 1.2rem; font-weight: bold; min-height: 2rem; white-space: pre-wrap; }
+        .success { color: #28a745; }
+        .error { color: #dc3545; font-size: 1rem; }
+        
+        .grid-preview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; width: 130px; margin: 1rem auto; }
+        .cell { width: 40px; height: 40px; background: #eee; display: flex; align-items: center; justify-content: center; font-weight: bold; border-radius: 4px; font-size: 18px;}
+        .cell.empty { background: #ccc; }
+        .cell.digraph { font-size: 14px; letter-spacing: -1px; } /* Smaller font for IJ */
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>🐴 Paardensprong Solver</h1>
+    <p style="text-align: center; color: #666; font-size: 0.9rem;">
+        Type 8 letters OR 9 letters if using "IJ"<br>
+        (Top-Left to Bottom-Right)
+    </p>
+    
+    <div class="grid-preview" id="gridPreview">
+        </div>
+
+    <input type="text" id="inputString" maxlength="9" placeholder="ERINYELE" oninput="handleInput()">
+    <button id="solveBtn" onclick="solve()">Los op</button>
+    <div id="results"></div>
+</div>
+
+<script>
+    let dictionary = new Set();
+
+    // Load Dictionary
+    fetch('words_8char.txt')
+        .then(response => response.text())
+        .then(text => {
+            const words = text.split('\n');
+            words.forEach(w => dictionary.add(w.trim()));
+            console.log(`Dictionary loaded: ${dictionary.size} words`);
+        })
+        .catch(err => {
+            document.getElementById('results').innerHTML = '<span class="error">Error loading dictionary file!</span>';
+        });
+
+    // --- LOGIC: Handle "IJ" Parsing ---
+    function extractTokens(str) {
+        str = str.toUpperCase().trim();
+        let tokens = [];
+        
+        // Scenario A: Exact 8 characters
+        if (str.length === 8) {
+            return str.split('');
+        }
+        
+        // Scenario B: 9 characters (Check for IJ)
+        if (str.length === 9) {
+            for (let i = 0; i < str.length; i++) {
+                // Check if current char is I and next is J
+                if (str[i] === 'I' && str[i+1] === 'J') {
+                    tokens.push('IJ');
+                    i++; // Skip the 'J'
+                } else {
+                    tokens.push(str[i]);
+                }
+            }
+            // After processing, valid length must be 8 tokens
+            if (tokens.length === 8) return tokens;
+        }
+
+        // If we get here, the input is invalid
+        return null;
+    }
+
+    function handleInput() {
+        const input = document.getElementById('inputString').value;
+        const grid = document.getElementById('gridPreview');
+        const results = document.getElementById('results');
+        
+        // Clear previous error messages while typing
+        results.innerHTML = '';
+        grid.innerHTML = '';
+        
+        // Attempt to parse tokens
+        let tokens = extractTokens(input);
+        
+        // If tokens are invalid (null) or incomplete, just show raw input in grid 
+        // to not annoy user while typing. We only validate strictly on "Solve".
+        let displayTokens = tokens ? tokens : input.split('');
+
+        // Visual Grid Update
+        let tokenIndex = 0;
+        for (let i = 0; i < 9; i++) {
+            const div = document.createElement('div');
+            
+            if (i === 4) {
+                div.className = 'cell empty';
+                div.textContent = '•';
+            } else {
+                let val = displayTokens[tokenIndex] || '';
+                div.className = 'cell';
+                if (val === 'IJ') div.className += ' digraph'; // Style tweak for IJ
+                div.textContent = val;
+                tokenIndex++;
+            }
+            grid.appendChild(div);
+        }
+    }
+
+    function solve() {
+        const rawInput = document.getElementById('inputString').value;
+        const output = document.getElementById('results');
+        
+        // 1. Strict Validation
+        const tokens = extractTokens(rawInput);
+        
+        if (!tokens) {
+            if (rawInput.length === 9) {
+                output.innerHTML = '<span class="error">Error: 9 letters entered, but no "IJ" found.<br>Please enter 8 letters, or use "IJ".</span>';
+            } else {
+                output.innerHTML = '<span class="error">Please enter exactly 8 characters<br>(or 9 if using "IJ").</span>';
+            }
+            return;
+        }
+
+        // 2. The Solver Logic
+        // We now work with the 'tokens' array (which has length 8), not the raw string.
+        const cycleIndices = [0, 4, 5, 1, 7, 3, 2, 6];
+        
+        // Construct cycle array
+        let cycleArr = cycleIndices.map(i => tokens[i]);
+
+        // Create search arrays (doubled for wrapping)
+        const cwArr = cycleArr.concat(cycleArr);
+        const ccwArr = [...cycleArr].reverse().concat([...cycleArr].reverse());
+
+        let solutions = new Set();
+
+        // Helper to check array slice against dictionary
+        function check(arr) {
+            for (let i = 0; i < 8; i++) {
+                // Join the tokens back into a string to match the dictionary
+                // e.g. ['R', 'IJ', 'S'...] becomes "RIJS..."
+                let candidate = arr.slice(i, i + 8).join('').toLowerCase();
+                if (dictionary.has(candidate)) {
+                    solutions.add(candidate);
+                }
+            }
+        }
+
+        check(cwArr);
+        check(ccwArr);
+
+        // 3. Display Results
+        if (solutions.size > 0) {
+            output.innerHTML = '<span class="success">Found:<br>' + 
+                Array.from(solutions).map(s => s.toUpperCase()).join('<br>') + 
+                '</span>';
+        } else {
+            output.innerHTML = '<span class="error">No Dutch word found.</span>';
+        }
+    }
+    
+    // Initialize
+    handleInput();
+</script>
+
+</body>
+</html>
